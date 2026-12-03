@@ -4,8 +4,13 @@ Collection of digital tools I've made to streamline my own processes and hopeful
 
 Ideally you would be linked to each individual tool from external links but here is a list in case: 
 
+[Interactive DEG Overlap](https://bryanwang94.github.io/InteractiveTools/gene_overlap_explorer.html)
 
-## Archived Flash Projects
+[Interactive Language Overlap](https://bryanwang94.github.io/InteractiveTools/word_overlap.html)
+
+
+
+### Archived Flash Projects
 [Used coffee grounds on Ixora](https://bryanwang94.github.io/InteractiveTools/play.html?swf=index.swf)
 
 [Forests research project](https://bryanwang94.github.io/InteractiveTools/play.html?swf=Forests.swf)
