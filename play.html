@@ -14,7 +14,7 @@
 <body>
 <div id="box"></div>
 <script>
-  // Use as: play.html?swf=my-tool.swf   (optional: &w=550&h=400)
+  // Use as: play.html?swf=index.swf   (optional: &w=550&h=400)
   const p = new URLSearchParams(location.search);
   const name = p.get("swf") || "";
   const num = (v, d) => Math.min(Math.max(parseInt(v) || d, 100), 2000);
