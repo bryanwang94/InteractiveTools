@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flash player</title>
+<style>
+  body{margin:0;background:#000;color:#ccc;font:16px sans-serif;
+       display:grid;place-items:center;min-height:100vh}
+  #box{max-width:100%}
+</style>
+<script src="https://unpkg.com/@ruffle-rs/ruffle"></script>
+</head>
+<body>
+<div id="box"></div>
+<script>
+  // Use as: play.html?swf=my-tool.swf   (optional: &w=550&h=400)
+  const p = new URLSearchParams(location.search);
+  const name = p.get("swf") || "";
+  const num = (v, d) => Math.min(Math.max(parseInt(v) || d, 100), 2000);
+  const box = document.getElementById("box");
+
+  // only plain file names from the swf folder are allowed
+  if (/^[\w.\- ]+\.swf$/i.test(name)) {
+    document.title = name;
+    addEventListener("load", () => {
+      const player = window.RufflePlayer.newest().createPlayer();
+      box.appendChild(player);
+      player.style.width = num(p.get("w"), 800) + "px";
+      player.style.height = num(p.get("h"), 600) + "px";
+      player.style.maxWidth = "100%";
+      player.load({ url: "swf/" + name, backgroundColor: "#000" });
+    });
+  } else {
+    box.textContent = "No tool selected.";
+  }
+</script>
+</body>
+</html>
