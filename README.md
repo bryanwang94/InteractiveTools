@@ -21,3 +21,6 @@ Ideally you would be linked to each individual tool from external links but here
 
 [O What Is That Sound Animation](https://bryanwang94.github.io/InteractiveTools/play.html?swf=Owits.swf)
 
+### Archived HTML Websites
+[Biosorption of heavy metal ions](https://bryanwang94.github.io/InteractiveTools/Cfreundii/index.html)
+
