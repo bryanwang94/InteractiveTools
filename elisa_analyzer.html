@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ELISA Analyzer</title>
+<style>
+:root{--bg:#fff;--panel:#f5f6f8;--text:#1c1e21;--muted:#6b7280;--border:#d5d8de;--accent:#2563eb;--selt:#fff;--warn:#c2410c;box-sizing:border-box}
+@media (prefers-color-scheme:dark){:root{--bg:#15171a;--panel:#1f2226;--text:#e6e8eb;--muted:#9aa1ab;--border:#363b42;--accent:#5b8def;--selt:#0b0d10;--warn:#fb923c}}
+html,body{margin:0;background:var(--bg);color:var(--text);font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{display:flex;flex-wrap:wrap;gap:16px;padding:16px;max-width:1600px;margin:auto}
+.side{flex:0 0 350px;max-width:100%;display:flex;flex-direction:column;gap:12px}
+.main{flex:1 1 600px;min-width:0;display:flex;flex-direction:column;gap:12px}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:12px}
+h1{font-size:18px;margin:0 0 4px}h2{font-size:13px;margin:0 0 8px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+button,input,select,textarea{font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:4px 8px}
+button{cursor:pointer}button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+textarea{width:100%;height:56px;box-sizing:border-box;font-size:11px}
+input[type=number]{width:70px}input[type=checkbox],input[type=radio]{padding:0}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px}
+label{display:inline-flex;gap:5px;align-items:center;cursor:pointer}
+.muted{color:var(--muted);font-size:12px}
+table.plate{border-collapse:separate;border-spacing:3px;width:100%;table-layout:fixed}
+.plate th{font-size:11px;color:var(--muted);cursor:pointer;user-select:none;padding:2px;width:auto}
+.plate th:hover{color:var(--accent)}
+.plate td{height:40px;text-align:center;font-size:11px;line-height:1.15;border:1px solid var(--border);border-radius:6px;cursor:pointer;user-select:none;background:var(--bg);overflow:hidden}
+.plate td small{display:block;font-size:9px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.plate td.sel{outline:3px solid var(--accent);outline-offset:-1px}
+.plate td.empty{opacity:.35;cursor:default}
+.sr{display:grid;grid-template-columns:62px 74px 34px auto auto;gap:4px;align-items:center;margin:3px 0;font-size:13px}
+.sr input{width:100%;box-sizing:border-box}
+.smp{display:grid;grid-template-columns:12px 1fr 58px auto;gap:4px;align-items:center;margin:3px 0}
+.smp i{width:10px;height:10px;border-radius:2px}.smp input{width:100%;box-sizing:border-box;min-width:0}
+.smp small{grid-column:2/5;color:var(--muted);font-size:11px;margin-top:-2px}
+#chart{position:relative;height:56vh;min-height:360px}
+#tip{position:absolute;pointer-events:none;display:none;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px 9px;font-size:12px;box-shadow:0 2px 8px rgba(0,0,0,.25);white-space:nowrap;z-index:5}
+table.res{border-collapse:collapse;width:100%;font-size:13px}
+.res th,.res td{padding:4px 8px;border-bottom:1px solid var(--border);text-align:right;white-space:nowrap}
+.res th:first-child,.res td:first-child{text-align:left}.res th{color:var(--muted);font-weight:600;font-size:12px}
+.res td.w{white-space:normal;max-width:160px;color:var(--muted);font-size:11px;text-align:left}
+.bad{color:var(--warn);font-weight:600}
+.scroll{overflow-x:auto}
+</style>
+</head>
+<body>
+<div class="wrap">
+ <div class="side">
+  <div class="card">
+   <h1>ELISA Analyzer</h1>
+   <div class="muted">Load an OD plate read (8×12 grid with row letters A–H, or "A1 &lt;tab&gt; value" lines).</div>
+   <div class="row"><input type="file" id="file" accept=".txt,.tsv,.csv"></div>
+   <div class="row"><textarea id="paste" placeholder="…or paste the plate here"></textarea></div>
+   <div class="row"><button id="load">Load pasted data</button><button id="demo">Load demo plate</button></div>
+   <div class="muted" id="status" style="margin-top:6px"></div>
+  </div>
+  <div class="card">
+   <h2>1 · Standards</h2>
+   <div class="muted">Select wells on the plate, then press Assign on the standard they belong to.</div>
+   <div id="stds" style="margin-top:6px"></div>
+   <div class="row"><select id="layout"><option value="0">Duplicates: cols 1–2, rows A→H</option><option value="1">Duplicates: rows A–B, cols 1→8</option></select><button id="auto">Auto-assign</button></div>
+   <div class="row"><label><input type="checkbox" id="sub" checked> Subtract mean blank OD</label></div>
+  </div>
+  <div class="card">
+   <h2>2 · Samples</h2>
+   <div class="muted">Select sample wells, set replicates and dilution, then add.</div>
+   <div class="row"><label>Replicates <input type="number" id="nrep" value="2" min="1" max="12"></label><label>Dilution ×<input type="number" id="dil" value="1" min="0" step="any"></label></div>
+   <div class="row"><label>Replicates are <select id="dir"><option value="row">side by side (same row)</option><option value="col">stacked (same column)</option></select></label></div>
+   <div class="row"><input type="text" id="pfx" value="Sample" style="width:90px"><button id="adds" class="primary">Add selected wells as samples</button></div>
+   <div id="sams" style="margin-top:8px"></div>
+   <div class="row"><button id="clears">Remove all samples</button></div>
+  </div>
+  <div class="card">
+   <h2>3 · Curve fit</h2>
+   <div class="row" style="margin-top:0"><select id="model"><option value="4pl">4-parameter logistic (4PL)</option><option value="lin">Linear</option><option value="loglog">Log-log linear</option></select></div>
+   <div class="row"><label><input type="checkbox" id="logx" checked> Log x-axis</label><label><input type="checkbox" id="logy"> Log y-axis</label></div>
+   <div class="muted" id="fitinfo" style="margin-top:8px"></div>
+  </div>
+ </div>
+ <div class="main">
+  <div class="card">
+   <h2>Plate (OD)</h2>
+   <table class="plate" id="plate"></table>
+   <div class="row"><button id="all">Select all</button><button id="none">Clear selection</button><span class="muted">Click wells, or row letters / column numbers. Assigned wells are colour-coded; the number is the raw OD.</span></div>
+  </div>
+  <div class="card"><h2>Standard curve</h2><div id="chart"><canvas id="cv"></canvas><div id="tip"></div></div></div>
+  <div class="card"><div class="row" style="margin:0 0 8px;justify-content:space-between"><h2 style="margin:0">Sample results</h2><button id="csv">Download CSV</button></div><div class="scroll" id="res"></div></div>
+  <div class="card"><h2>Standard back-calculation (recovery)</h2><div class="scroll" id="qc"></div></div>
+ </div>
+</div>
+<script>
+const ROWS='ABCDEFGH'.split(''),COLS=Array.from({length:12},(_,i)=>i+1);
+const PAL=['#e6550d','#2ca02c','#9467bd','#d62728','#17becf','#bcbd22','#e377c2','#8c564b','#7f7f7f','#31a354','#756bb1','#ad494a'];
+const STDCOL='#2563eb',BLKCOL='#6b7280';
+const $=id=>document.getElementById(id);
+let raw={},sel=new Set(),roleMap={},M=null,bl=0,STDR=[],SAMR=[],MARK=[],pendingStd=0;
+let STD=[1000,500,250,125,62.5,31.25,15.63,0].map((c,i)=>({name:i<7?'STD'+(i+1):'Blank',conc:c,wells:[]}));
+let SAM=[];
+const mean=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:NaN;
+const sd=a=>{if(a.length<2)return 0;const m=mean(a);return Math.sqrt(a.reduce((s,v)=>s+(v-m)**2,0)/(a.length-1))};
+const wsort=(a,dir)=>a.slice().sort((p,q)=>{const[pr,pc]=[ROWS.indexOf(p[0]),+p.slice(1)],[qr,qc]=[ROWS.indexOf(q[0]),+q.slice(1)];return dir==='col'?pc-qc||pr-qr:pr-qr||pc-qc});
+const fv=v=>!isFinite(v)?'–':Math.abs(v)>=100?v.toFixed(1):Math.abs(v)>=1?v.toPrecision(3):v.toPrecision(2);
+
+/* ---------- parsing ---------- */
+const num=s=>{s=String(s).trim().replace(',','.');return s===''||isNaN(s)?NaN:parseFloat(s)};
+function parsePlate(text){
+  const out={},seen=new Set(),grids=[];
+  for(const line of text.split(/\r?\n/)){
+    if(!line.trim())continue;
+    let tk=line.includes('\t')?line.split('\t'):line.includes(';')?line.split(';'):line.includes(',')?line.split(','):line.trim().split(/\s+/);
+    tk=tk.map(s=>s.trim());while(tk.length&&tk[0]==='')tk.shift();if(!tk.length)continue;
+    const first=tk[0].toUpperCase();
+    if(/^[A-H]$/.test(first)){
+      if(seen.has(first))continue;seen.add(first);
+      tk.slice(1).filter(s=>s!=='').map(num).forEach((v,j)=>{if(j<12&&isFinite(v))out[first+(j+1)]=v});
+    }else if(/^[A-H](1[0-2]|[1-9])$/.test(first)&&tk.length>1&&isFinite(num(tk[1]))){out[first]=num(tk[1])}
+    else{const v=tk.map(num);if(v.length>=12&&v.slice(0,12).every(isFinite))grids.push(v)}
+  }
+  if(!Object.keys(out).length&&grids.length>=8)grids.slice(0,8).forEach((r,i)=>r.slice(0,12).forEach((v,j)=>out[ROWS[i]+(j+1)]=v));
+  return out;
+}
+function loadText(t){
+  const p=parsePlate(t);const n=Object.keys(p).length;
+  if(!n){$('status').textContent='Could not find plate data (expected rows A–H with 12 values each).';return}
+  raw=p;sel.clear();STD.forEach(s=>s.wells=[]);SAM=[];
+  $('status').textContent=`Loaded ${n} wells.`;buildSide();recalc();
+}
+$('file').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>loadText(r.result);r.readAsText(f)};
+$('load').onclick=()=>loadText($('paste').value);
+$('demo').onclick=()=>{
+  let s=42;const rnd=()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+  const f=x=>0.05+(2.6-0.05)/(1+Math.pow(x/260,-1.2)),nz=()=>1+(rnd()-.5)*.06;
+  const g={};const cs=[1000,500,250,125,62.5,31.25,15.63,0];
+  ROWS.forEach((r,i)=>{g[r+1]=g[r+2]=0;g[r+1]=(f(cs[i])+.04)*nz();g[r+2]=(f(cs[i])+.04)*nz()});
+  ROWS.forEach(r=>{for(let c=3;c<=12;c+=2){const x=20*Math.pow(60,rnd());g[r+c]=(f(x)+.04)*nz();g[r+(c+1)]=(f(x)+.04)*nz()}});
+  loadText(ROWS.map(r=>r+'\t'+COLS.map(c=>g[r+c].toFixed(3)).join('\t')).join('\n'));
+};
+
+/* ---------- assignments ---------- */
+function removeWell(w){STD.forEach(s=>s.wells=s.wells.filter(x=>x!==w));SAM.forEach(s=>s.wells=s.wells.filter(x=>x!==w));SAM=SAM.filter(s=>s.wells.length)}
+function assignStd(i){[...sel].filter(w=>w in raw).forEach(w=>{removeWell(w);STD[i].wells.push(w)});sel.clear();buildSide();recalc()}
+$('auto').onclick=()=>{
+  STD.forEach(s=>s.wells=[]);
+  const L=$('layout').value;
+  STD.forEach((s,i)=>{const ws=L==='0'?[ROWS[i]+1,ROWS[i]+2]:['A'+(i+1),'B'+(i+1)];s.wells=ws.filter(w=>w in raw);SAM.forEach(m=>m.wells=m.wells.filter(x=>!s.wells.includes(x)))});
+  SAM=SAM.filter(s=>s.wells.length);buildSide();recalc();
+};
+$('adds').onclick=()=>{
+  const n=Math.max(1,+$('nrep').value|0),dil=+$('dil').value||1,dir=$('dir').value,pfx=$('pfx').value||'Sample';
+  const ws=wsort([...sel].filter(w=>w in raw),dir);if(!ws.length)return;
+  ws.forEach(removeWell);
+  for(let i=0;i<ws.length;i+=n)SAM.push({name:pfx+' '+(SAM.length+1),dil,wells:ws.slice(i,i+n)});
+  sel.clear();buildSide();recalc();
+};
+$('clears').onclick=()=>{SAM=[];buildSide();recalc()};
+
+/* ---------- sidebar ---------- */
+function buildSide(){
+  $('stds').innerHTML=STD.map((s,i)=>`<div class="sr"><b>${s.name}</b><input type="number" step="any" value="${s.conc}" data-c="${i}"><span class="muted">n=${s.wells.length}</span><button data-a="${i}">Assign</button><button data-x="${i}" title="Clear wells">✕</button></div>`).join('');
+  $('stds').querySelectorAll('input').forEach(e=>e.oninput=()=>{STD[+e.dataset.c].conc=+e.value;recalc()});
+  $('stds').querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>assignStd(+b.dataset.a));
+  $('stds').querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{STD[+b.dataset.x].wells=[];buildSide();recalc()});
+  $('sams').innerHTML=SAM.map((s,i)=>`<div class="smp"><i style="background:${PAL[i%PAL.length]}"></i><input type="text" value="${s.name}" data-n="${i}"><input type="number" step="any" value="${s.dil}" data-d="${i}" title="Dilution factor"><button data-r="${i}">✕</button><small>${s.wells.join(', ')}</small></div>`).join('');
+  $('sams').querySelectorAll('[data-n]').forEach(e=>e.oninput=()=>{SAM[+e.dataset.n].name=e.value;recalc()});
+  $('sams').querySelectorAll('[data-d]').forEach(e=>e.oninput=()=>{SAM[+e.dataset.d].dil=+e.value||1;recalc()});
+  $('sams').querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{SAM.splice(+b.dataset.r,1);buildSide();recalc()});
+}
+
+/* ---------- plate ---------- */
+function drawPlate(){
+  let h='<tr><th></th>'+COLS.map(c=>`<th data-c="${c}">${c}</th>`).join('')+'</tr>';
+  for(const r of ROWS){h+=`<tr><th data-r="${r}">${r}</th>`+COLS.map(c=>{
+    const w=r+c,has=w in raw,ro=roleMap[w];let st='',lab='';
+    if(ro){const col=ro.t==='std'?(STD[ro.i].conc===0?BLKCOL:STDCOL):PAL[ro.i%PAL.length];st=`background:${col}33;border-color:${col}`;lab=ro.t==='std'?STD[ro.i].name:SAM[ro.i].name}
+    return `<td data-w="${w}" class="${has?'':'empty'}${sel.has(w)?' sel':''}" style="${st}">${has?raw[w].toFixed(3):'–'}<small>${lab||w}</small></td>`}).join('')+'</tr>'}
+  $('plate').innerHTML=h;
+}
+$('plate').onclick=e=>{
+  const t=e.target.closest('td,th');if(!t)return;
+  const tog=ws=>{ws=ws.filter(w=>w in raw);const all=ws.every(w=>sel.has(w));ws.forEach(w=>all?sel.delete(w):sel.add(w))};
+  if(t.dataset.w){if(!(t.dataset.w in raw))return;sel.has(t.dataset.w)?sel.delete(t.dataset.w):sel.add(t.dataset.w)}
+  else if(t.dataset.r)tog(COLS.map(c=>t.dataset.r+c));else if(t.dataset.c)tog(ROWS.map(r=>r+t.dataset.c));else return;
+  drawPlate();
+};
+$('all').onclick=()=>{Object.keys(raw).forEach(w=>sel.add(w));drawPlate()};
+$('none').onclick=()=>{sel.clear();drawPlate()};
+
+/* ---------- fitting ---------- */
+function solve(A,b){const n=b.length,M=A.map((r,i)=>[...r,b[i]]);
+  for(let i=0;i<n;i++){let p=i;for(let k=i+1;k<n;k++)if(Math.abs(M[k][i])>Math.abs(M[p][i]))p=k;if(Math.abs(M[p][i])<1e-18)return null;[M[i],M[p]]=[M[p],M[i]];
+    for(let k=i+1;k<n;k++){const f=M[k][i]/M[i][i];for(let j=i;j<=n;j++)M[k][j]-=f*M[i][j]}}
+  const x=Array(n).fill(0);for(let i=n-1;i>=0;i--){let s=M[i][n];for(let j=i+1;j<n;j++)s-=M[i][j]*x[j];x[i]=s/M[i][i]}return x}
+function lm(f,p0,xs,ys){
+  let p=p0.slice(),lam=1e-2;const n=p.length,sse=q=>xs.reduce((s,x,i)=>s+(ys[i]-f(q,x))**2,0);let e=sse(p);
+  for(let it=0;it<300;it++){
+    const J=xs.map(x=>p.map((_,j)=>{const h=1e-6*Math.max(1,Math.abs(p[j])),q=p.slice();q[j]+=h;return(f(q,x)-f(p,x))/h}));
+    const r=xs.map((x,i)=>ys[i]-f(p,x));
+    const A=p.map((_,i)=>p.map((_,j)=>J.reduce((s,row)=>s+row[i]*row[j],0))),g=p.map((_,i)=>J.reduce((s,row,k)=>s+row[i]*r[k],0));
+    let ok=false;
+    for(let t=0;t<15;t++){const d=solve(A.map((row,i)=>row.map((v,j)=>i===j?v*(1+lam)+1e-12:v)),g);
+      if(d){const q=p.map((v,i)=>v+d[i]),e2=sse(q);if(isFinite(e2)&&e2<e){const rel=(e-e2)/(e+1e-30);p=q;e=e2;lam=Math.max(lam/5,1e-9);ok=true;if(rel<1e-12)return{p,e};break}}
+      lam*=5}
+    if(!ok)break}
+  return{p,e}}
+function fitModel(kind,pts){
+  const fp=pts.filter(q=>kind==='lin'?q.x>=0:q.x>0&&(kind==='4pl'||q.y>0));
+  const xs=fp.map(q=>q.x),ys=fp.map(q=>q.y);
+  const r2=f=>{const m=mean(ys),st=ys.reduce((s,y)=>s+(y-m)**2,0),sr=ys.reduce((s,y,i)=>s+(y-f(xs[i]))**2,0);return st?1-sr/st:NaN};
+  if(kind==='4pl'){
+    if(fp.length<5||new Set(xs).size<4)return{err:'4PL needs at least 5 standard points at 4+ concentrations.'};
+    const f=(p,x)=>p[3]+(p[0]-p[3])/(1+Math.exp(p[1]*(Math.log(x)-p[2])));
+    const lx=xs.map(Math.log),lo=Math.min(...ys),hi=Math.max(...ys);let best=null;
+    for(const b of[1,1.5,.7,2.5]){const r=lm(f,[lo,b,mean(lx),hi*1.05],xs,ys);if(!best||r.e<best.e)best=r}
+    const[a,b,lc,d]=best.p,c=Math.exp(lc),F=x=>f(best.p,x);
+    return{f:F,inv:y=>{const t=(a-d)/(y-d)-1;return t>0?c*Math.pow(t,1/b):NaN},r2:r2(F),info:`y = d + (a−d)/(1+(x/c)^b)\na=${a.toFixed(4)}  b=${b.toFixed(3)}\nc=${c.toFixed(2)}  d=${d.toFixed(4)}\nR² = ${r2(F).toFixed(5)}  (n=${fp.length})`}}
+  if(fp.length<2)return{err:'Need at least 2 standard points.'};
+  const X=kind==='lin'?xs:xs.map(Math.log),Y=kind==='lin'?ys:ys.map(Math.log),mx=mean(X),my=mean(Y);
+  const sxx=X.reduce((s,v)=>s+(v-mx)**2,0),m=X.reduce((s,v,i)=>s+(v-mx)*(Y[i]-my),0)/sxx,b=my-m*mx;
+  const F=kind==='lin'?x=>m*x+b:x=>Math.exp(b)*Math.pow(x,m);
+  return{f:F,inv:kind==='lin'?y=>(y-b)/m:y=>y>0?Math.exp((Math.log(y)-b)/m):NaN,r2:r2(F),info:(kind==='lin'?`y = ${m.toPrecision(5)}·x + ${b.toPrecision(5)}`:`ln y = ${m.toPrecision(5)}·ln x + ${b.toPrecision(5)}`)+`\nR² = ${r2(F).toFixed(5)}  (n=${fp.length})`}
+}
+
+/* ---------- recalc ---------- */
+function recalc(){
+  roleMap={};STD.forEach((s,i)=>s.wells.forEach(w=>roleMap[w]={t:'std',i}));SAM.forEach((s,i)=>s.wells.forEach(w=>roleMap[w]={t:'sam',i}));
+  const blk=STD.find(s=>s.conc===0&&s.wells.length);
+  bl=$('sub').checked&&blk?mean(blk.wells.map(w=>raw[w])):0;
+  const od=w=>raw[w]-bl;
+  const pts=[];STD.forEach(s=>s.wells.forEach(w=>pts.push({x:s.conc,y:od(w),w,name:s.name})));
+  M=pts.length?fitModel($('model').value,pts):{err:'Assign standard wells to fit a curve.'};
+  if(M.err){$('fitinfo').innerHTML=`<span class="bad">${M.err}</span>`;M=null}else $('fitinfo').innerHTML='<pre style="margin:0;font:12px/1.5 ui-monospace,monospace;white-space:pre-wrap">'+M.info+'</pre>';
+  const withData=STD.filter(s=>s.conc>0&&s.wells.length);
+  const ym=withData.map(s=>mean(s.wells.map(od)));
+  const lowY=Math.min(...ym),highY=Math.max(...ym),lowC=Math.min(...withData.map(s=>s.conc)),highC=Math.max(...withData.map(s=>s.conc));
+  STDR=STD.filter(s=>s.wells.length).map(s=>{const o=s.wells.map(od),m=mean(o),bc=M&&s.conc>0?M.inv(m):NaN;return{name:s.name,conc:s.conc,n:o.length,m,sd:sd(o),bc,rec:s.conc>0?bc/s.conc*100:NaN}});
+  SAMR=SAM.map((s,i)=>{
+    const r=s.wells.map(w=>raw[w]),o=r.map(v=>v-bl),m=mean(o),cv=mean(r)?sd(r)/mean(r)*100:NaN;
+    let st='ok',c=NaN;
+    if(!M)st='nofit';else if(withData.length&&m<lowY)st='low';else if(withData.length&&m>highY)st='high';else{c=M.inv(m);if(!isFinite(c))st='nofit'}
+    const fin=c*s.dil;
+    const disp=st==='ok'?fv(fin):st==='low'?'< '+fv(lowC*s.dil):st==='high'?'> '+fv(highC*s.dil):'n/a';
+    return{name:s.name,wells:s.wells.join(', '),dil:s.dil,m,sd:sd(o),cv,c,fin,st,disp,col:PAL[i%PAL.length]}});
+  drawPlate();tables();plot(null);
+}
+function tables(){
+  $('res').innerHTML=SAMR.length?`<table class="res"><tr><th>Sample</th><th>Wells</th><th>Mean OD ± SD</th><th>CV %</th><th>Dilution</th><th>In-well (pg/mL)</th><th>Sample conc. (pg/mL)</th></tr>`+SAMR.map(s=>`<tr><td><span style="color:${s.col}">●</span> ${s.name}</td><td class="w">${s.wells}</td><td>${s.m.toFixed(3)} ± ${s.sd.toFixed(3)}</td><td class="${s.cv>20?'bad':''}">${isFinite(s.cv)?s.cv.toFixed(1):'–'}</td><td>×${s.dil}</td><td>${s.st==='ok'?fv(s.c):'–'}</td><td class="${s.st==='ok'?'':'bad'}"><b>${s.disp}</b></td></tr>`).join('')+'</table>':'<span class="muted">No samples yet. Select wells and press “Add selected wells as samples”.</span>';
+  $('qc').innerHTML=STDR.length?`<table class="res"><tr><th>Standard</th><th>Nominal (pg/mL)</th><th>n</th><th>Mean OD ± SD</th><th>Back-calc. (pg/mL)</th><th>Recovery %</th></tr>`+STDR.map(s=>`<tr><td>${s.name}</td><td>${s.conc}</td><td>${s.n}</td><td>${s.m.toFixed(3)} ± ${s.sd.toFixed(3)}</td><td>${s.conc>0?fv(s.bc):'–'}</td><td class="${isFinite(s.rec)&&(s.rec<80||s.rec>120)?'bad':''}">${isFinite(s.rec)?s.rec.toFixed(1):'–'}</td></tr>`).join('')+'</table><div class="muted" style="margin-top:6px">Recovery outside 80–120% is highlighted.</div>':'<span class="muted">Assign standard wells to see recovery.</span>';
+}
+$('csv').onclick=()=>{
+  const q=v=>`"${String(v).replace(/"/g,'""')}"`;
+  let t='Sample,Wells,Mean OD,SD OD,CV %,Dilution,In-well conc (pg/mL),Sample conc (pg/mL)\n'+SAMR.map(s=>[q(s.name),q(s.wells),s.m.toFixed(4),s.sd.toFixed(4),isFinite(s.cv)?s.cv.toFixed(2):'',s.dil,s.st==='ok'?s.c:'',q(s.st==='ok'?s.fin:s.disp)].join(',')).join('\n');
+  t+='\n\nStandard,Nominal (pg/mL),n,Mean OD,SD OD,Back-calc (pg/mL),Recovery %\n'+STDR.map(s=>[s.name,s.conc,s.n,s.m.toFixed(4),s.sd.toFixed(4),isFinite(s.bc)?s.bc:'',isFinite(s.rec)?s.rec.toFixed(2):''].join(',')).join('\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/csv'}));a.download='elisa_results.csv';a.click();
+};
+['model','sub','logx','logy'].forEach(id=>$(id).onchange=recalc);
+
+/* ---------- plot ---------- */
+function niceStep(range,n){const raw=range/n,mag=Math.pow(10,Math.floor(Math.log10(raw)));return([1,2,5,10].find(m=>m*mag>=raw))*mag}
+function fmtT(v){return Math.abs(v)>=1e-3&&Math.abs(v)<1e5?String(+v.toPrecision(6)):v.toExponential(0)}
+function ticks(lo,hi,log){const o=[];
+  if(log){for(let k=Math.floor(Math.log10(lo));k<=Math.ceil(Math.log10(hi));k++)for(let m=1;m<=9;m++){const v=m*Math.pow(10,k);if(v>=lo&&v<=hi)o.push([v,m===1?2:(m===2||m===5)?1:0])}}
+  else{const st=niceStep(hi-lo,6);for(let v=Math.ceil(lo/st)*st;v<=hi+1e-9;v+=st)o.push([+v.toPrecision(10),2])}return o}
+function plot(hov){
+  const wrap=$('chart'),cv=$('cv'),W=wrap.clientWidth,H=wrap.clientHeight,dpr=window.devicePixelRatio||1;
+  cv.width=W*dpr;cv.height=H*dpr;cv.style.width=W+'px';cv.style.height=H+'px';
+  const c=cv.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,W,H);MARK=[];
+  const cs=getComputedStyle(document.documentElement),g=n=>cs.getPropertyValue(n).trim(),txt=g('--text'),mut=g('--muted'),grid=g('--border');
+  c.font='12px system-ui,sans-serif';c.textBaseline='middle';
+  const pts=[];STD.forEach(s=>s.wells.forEach(w=>pts.push({x:s.conc,y:raw[w]-bl,w,name:s.name})));
+  const pp=pts.filter(p=>p.x>0);
+  if(!pp.length){c.fillStyle=mut;c.textAlign='center';c.font='15px system-ui,sans-serif';c.fillText(Object.keys(raw).length?'Assign standard wells to plot the curve':'Load a plate to begin',W/2,H/2);return}
+  const xl=$('logx').checked,yl=$('logy').checked,l=64,r=16,t=14,b=46,pw=W-l-r,ph=H-t-b;
+  const xmin=Math.min(...pp.map(p=>p.x)),xmax=Math.max(...pp.map(p=>p.x));
+  const xlo=xl?xmin/1.8:0,xhi=xl?xmax*1.8:xmax*1.05;
+  const sm=SAMR.filter(s=>s.st==='ok');
+  const ys=[...pts.map(p=>p.y),...sm.map(s=>s.m)];
+  let ylo,yhi;const ymx=Math.max(...ys),ymn=Math.min(...ys.filter(v=>!yl||v>0));
+  if(yl){ylo=(isFinite(ymn)?ymn:.01)/1.5;yhi=ymx*1.5}else{ylo=Math.min(0,ymn);yhi=ymx*1.08}
+  const tx=v=>l+(xl?(Math.log10(v)-Math.log10(xlo))/(Math.log10(xhi)-Math.log10(xlo)):(v-xlo)/(xhi-xlo))*pw;
+  const ty=v=>t+ph-(yl?(Math.log10(v)-Math.log10(ylo))/(Math.log10(yhi)-Math.log10(ylo)):(v-ylo)/(yhi-ylo))*ph;
+  const xt=ticks(xlo,xhi,xl),yt=ticks(ylo,yhi,yl),xd=Math.log10(xhi/Math.max(xlo,1e-9)),yd=Math.log10(yhi/Math.max(ylo,1e-9));
+  c.lineWidth=1;
+  yt.forEach(([v,k])=>{const y=ty(v);c.strokeStyle=grid;c.globalAlpha=k===2?1:.3;c.beginPath();c.moveTo(l,y);c.lineTo(l+pw,y);c.stroke();c.globalAlpha=1;if(k===2||(k===1&&yd<=2)){c.fillStyle=mut;c.textAlign='right';c.fillText(fmtT(v),l-6,y)}});
+  xt.forEach(([v,k])=>{const x=tx(v);c.strokeStyle=grid;c.globalAlpha=k===2?1:.3;c.beginPath();c.moveTo(x,t);c.lineTo(x,t+ph);c.stroke();c.globalAlpha=1;if(k===2||(k===1&&xd<=2)){c.fillStyle=mut;c.textAlign='center';c.fillText(fmtT(v),x,t+ph+14)}});
+  c.strokeStyle=mut;c.strokeRect(l,t,pw,ph);c.fillStyle=txt;c.textAlign='center';
+  c.fillText('Concentration (pg/mL)'+(xl?' – log scale':''),l+pw/2,H-10);
+  c.save();c.translate(14,t+ph/2);c.rotate(-Math.PI/2);c.fillText('OD'+(bl?' (blank-subtracted)':'')+(yl?' – log scale':''),0,0);c.restore();
+  c.save();c.beginPath();c.rect(l,t,pw,ph);c.clip();
+  if(M){c.strokeStyle=mut;c.lineWidth=2;c.beginPath();let pen=false;
+    for(let i=0;i<=300;i++){const f=i/300,x=xl?xlo*Math.pow(xhi/xlo,f):xlo+f*(xhi-xlo),y=M.f(x);if(!isFinite(y)||(yl&&y<=0)){pen=false;continue}pen?c.lineTo(tx(x),ty(y)):c.moveTo(tx(x),ty(y));pen=true}c.stroke()}
+  c.restore();
+  const mark=(x,y,col,kind,html)=>{const px=tx(x),py=ty(y);if(px<l||px>l+pw||py<t||py>t+ph)return;MARK.push({px,py,col,kind,html})};
+  pp.forEach(p=>mark(p.x,p.y,STDCOL,'c',`<b>${p.name}</b> (${p.w})<br>Conc: ${p.x} pg/mL<br>OD: ${p.y.toFixed(4)}`));
+  sm.forEach(s=>mark(s.c,s.m,s.col,'d',`<b>${s.name}</b> (${s.wells})<br>OD: ${s.m.toFixed(4)}<br>In-well: ${fv(s.c)} pg/mL<br>× ${s.dil} = <b>${fv(s.fin)} pg/mL</b>`));
+  MARK.forEach((m,i)=>{const h=hov===i;c.fillStyle=m.kind==='c'?'transparent':m.col;c.strokeStyle=m.col;c.lineWidth=2;c.beginPath();
+    if(m.kind==='c'){c.arc(m.px,m.py,h?7:5,0,7);c.stroke()}else{const s=h?8:6;c.moveTo(m.px,m.py-s);c.lineTo(m.px+s,m.py);c.lineTo(m.px,m.py+s);c.lineTo(m.px-s,m.py);c.closePath();c.fill();c.strokeStyle=g('--bg');c.lineWidth=1;c.stroke()}});
+  const lg=[['○','Standards',STDCOL],['◆','Samples (interpolated)',PAL[0]],['—','Fit',mut]];let lx=l+8;c.textAlign='left';
+  lg.forEach(([s,n,col])=>{c.fillStyle=col;c.fillText(s,lx,t+12);c.fillStyle=txt;c.fillText(n,lx+14,t+12);lx+=c.measureText(n).width+40});
+}
+$('cv').addEventListener('mousemove',e=>{
+  const rc=e.target.getBoundingClientRect(),mx=e.clientX-rc.left,my=e.clientY-rc.top,tip=$('tip');
+  let best=null,bd=16;MARK.forEach((m,i)=>{const d=Math.hypot(m.px-mx,m.py-my);if(d<bd){bd=d;best=i}});
+  plot(best);
+  if(best===null){tip.style.display='none';return}
+  const m=MARK[best];tip.innerHTML=m.html;tip.style.display='block';
+  const tw=tip.offsetWidth,th=tip.offsetHeight;tip.style.left=(mx+14+tw>rc.width?mx-tw-14:mx+14)+'px';tip.style.top=Math.max(0,Math.min(my-th/2,rc.height-th))+'px';tip.style.borderLeft='4px solid '+m.col;
+});
+$('cv').addEventListener('mouseleave',()=>{$('tip').style.display='none';plot(null)});
+window.addEventListener('resize',()=>plot(null));
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>plot(null));
+
+/* ---- PRELOADED DATA: paste a plate (rows A–H) between the backticks to load it automatically ---- */
+const PRELOAD=``;
+buildSide();recalc();
+if(PRELOAD.trim())loadText(PRELOAD);
+</script>
+</body>
+</html>
