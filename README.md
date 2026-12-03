@@ -4,6 +4,8 @@ Collection of digital tools I've made to streamline my own processes and hopeful
 
 Ideally you would be linked to each individual tool from external links but here is a list in case: 
 
+[Interactive Growth Curve Plotter](https://bryanwang94.github.io/InteractiveTools/growth_curve_plotter.html)
+
 [Interactive DEG Overlap](https://bryanwang94.github.io/InteractiveTools/gene_overlap_explorer.html)
 
 [Interactive Language Overlap](https://bryanwang94.github.io/InteractiveTools/word_overlap.html)
