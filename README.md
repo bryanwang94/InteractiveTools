@@ -12,5 +12,5 @@ Ideally you would be linked to each individual tool from external links but here
 
 [Basics of Econ](https://bryanwang94.github.io/InteractiveTools/play.html?swf=Intro.swf)
 
-[O What Is That Sound Animation](https://bryanwang94.github.io/InteractiveTools/play.html?swf=O What Is That Sound.swf)
+[O What Is That Sound Animation](https://bryanwang94.github.io/InteractiveTools/play.html?swf=Owits.swf)
 
