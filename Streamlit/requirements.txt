@@ -1,5 +1,8 @@
+--extra-index-url https://download.pytorch.org/whl/cpu
 streamlit>=1.40
 pint>=0.24
-anthropic>=0.40
 Pillow
 numpy
+easyocr
+torch
+torchvision
