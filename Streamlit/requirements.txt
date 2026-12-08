@@ -3,6 +3,6 @@ streamlit-drawable-canvas==0.9.3
 pint>=0.23
 anthropic>=0.40
 Pillow
-numpy<2
+numpy
 # Optional offline OCR (large download, weaker on handwriting):
 easyocr
