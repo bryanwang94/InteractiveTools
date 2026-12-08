@@ -8,7 +8,7 @@ Ideally you would be linked to each individual tool from external links but here
 
 [Interactive Growth Curve Plotter](https://bryanwang94.github.io/InteractiveTools/growth_curve_plotter.html)
 
-[Handwriting Unit Conversion](https://interactivetools-fknbpbxdp49gub5uzhbev8.streamlit.app/)
+[Handwriting Unit + Formula Conversion](https://interactivetools-e8agw2xpxggmh8lxskgupu.streamlit.app/)
 
 [Interactive DEG Overlap](https://bryanwang94.github.io/InteractiveTools/gene_overlap_explorer.html)
 
