@@ -5,4 +5,4 @@ anthropic>=0.40
 Pillow
 numpy<2
 # Optional offline OCR (large download, weaker on handwriting):
-# easyocr
+easyocr
