@@ -1,8 +1,5 @@
-streamlit==1.38.0
-streamlit-drawable-canvas==0.9.3
-pint>=0.23
+streamlit>=1.40
+pint>=0.24
 anthropic>=0.40
 Pillow
 numpy
-# Optional offline OCR (large download, weaker on handwriting):
-easyocr

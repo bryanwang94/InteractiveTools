@@ -15,6 +15,8 @@ import re
 
 import numpy as np
 import streamlit as st
+import streamlit.components.v1 as components
+from pathlib import Path
 from PIL import Image
 from pint import UnitRegistry
 from pint.errors import DimensionalityError
@@ -179,6 +181,17 @@ def get_registry():
 
 
 ureg = get_registry()
+
+# Tiny dependency-free drawing component (see ink_canvas/index.html)
+_ink_canvas = components.declare_component(
+    "ink_canvas", path=str(Path(__file__).parent / "ink_canvas")
+)
+
+
+def data_url_to_png(url) -> bytes | None:
+    if not url or "," not in url:
+        return None
+    return base64.b64decode(url.split(",", 1)[1])
 
 
 @st.cache_data
@@ -390,7 +403,7 @@ with tab_conv:
                                                              ureg.parse_units(e)))})
             except Exception:
                 pass
-        st.dataframe(rows, use_container_width=True, hide_index=True)
+        st.dataframe(rows, hide_index=True)
 
 # ----------------------------------------------------------------------------
 # Tab 2: handwriting
@@ -409,23 +422,9 @@ with tab_ink:
     mode = st.radio("Input", ["Draw", "Upload / camera"], horizontal=True, label_visibility="collapsed")
 
     if mode == "Draw":
-        try:
-            from streamlit_drawable_canvas import st_canvas
-
-            canvas = st_canvas(
-                fill_color="rgba(255,255,255,0)",
-                stroke_width=4,
-                stroke_color="#111111",
-                background_color="#ffffff",
-                height=200,
-                width=700,
-                drawing_mode="freedraw",
-                key=f"canvas_{st.session_state.canvas_gen}",
-            )
-            if canvas.image_data is not None:
-                png = to_white_png(Image.fromarray(canvas.image_data.astype("uint8"), "RGBA"))
-        except ImportError:
-            st.error("Install the canvas component:  `pip install streamlit-drawable-canvas==0.9.3`")
+        png = data_url_to_png(
+            _ink_canvas(height=200, key=f"canvas_{st.session_state.canvas_gen}", default=None)
+        )
     else:
         up = st.file_uploader("Photo of your handwriting", type=["png", "jpg", "jpeg", "webp"])
         cam = st.camera_input("…or take a photo", label_visibility="collapsed")
