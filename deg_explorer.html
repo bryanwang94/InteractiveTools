@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>DEG Explorer</title>
+<meta name="claude:search" content="Interactive differential expression explorer. Paste or upload DEG tables (DESeq2, edgeR, limma, GEO2R), view a volcano plot or side-by-side comparison strips, hover and click genes for details, and highlight genes overlapping across conditions. Similar to a volcano or Venn overlap tool.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f5f5f2;--panel:#fff;--ink:#1c1c1a;--mut:#6b6b66;--line:#dddcd6;--acc:#1d4ed8;--sig:#c0392b;--ns:#9a9a96;--band:#00000010;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141417;--panel:#1d1d22;--ink:#ececea;--mut:#9a9a95;--line:#34343a;--acc:#6ea0ff;--sig:#ef6b5b;--ns:#777773;--band:#ffffff14}}
+:root[data-theme="dark"]{--bg:#141417;--panel:#1d1d22;--ink:#ececea;--mut:#9a9a95;--line:#34343a;--acc:#6ea0ff;--sig:#ef6b5b;--ns:#777773;--band:#ffffff14}
+*{box-sizing:border-box}html,body{margin:0}body{background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,sans-serif;display:grid;grid-template-columns:350px minmax(0,1fr);min-height:100vh}
+aside{background:var(--panel);border-right:1px solid var(--line);padding:14px;overflow:auto;max-height:100vh;position:sticky;top:0}
+main{padding:14px;min-width:0}
+h1{font-size:18px;margin:0 0 2px}h2{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:16px 0 6px}
+p.s{color:var(--mut);margin:0;font-size:12px}
+input,select,textarea,button{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 8px}
+textarea{width:100%;height:84px;font:12px ui-monospace,monospace;resize:vertical}
+input[type=text],select{width:100%}input[type=number]{width:70px}
+button{cursor:pointer}button:hover{border-color:var(--acc)}button.p{background:var(--acc);color:#fff;border-color:var(--acc)}
+.r{display:flex;gap:6px;align-items:center;margin:5px 0;flex-wrap:wrap}.r label{color:var(--mut);font-size:12px}
+.ds{display:flex;align-items:center;gap:6px;padding:5px 6px;border:1px solid var(--line);border-radius:6px;margin:4px 0;cursor:pointer}
+.ds.a{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}.ds .n{flex:1;min-width:0}.ds b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ds small{color:var(--mut)}
+.ds button{padding:1px 6px}
+.wrap{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:8px}
+canvas{width:100%;height:540px;display:block}
+#tip{position:absolute;pointer-events:none;background:var(--panel);border:1px solid var(--line);box-shadow:0 2px 10px #0003;border-radius:6px;padding:6px 8px;font-size:12px;display:none;z-index:5;max-width:260px}
+#info{background:var(--panel);border:1px solid var(--line);border-radius:8px;margin-top:12px;padding:12px;min-height:90px}
+table{border-collapse:collapse;font-size:12.5px;width:100%;max-width:640px}td,th{padding:3px 10px 3px 0;text-align:left;border-bottom:1px solid var(--line)}
+.chips{display:flex;flex-wrap:wrap;gap:4px;max-height:170px;overflow:auto;margin-top:6px}
+.chip{font-size:11.5px;padding:1px 7px;border:1px solid var(--line);border-radius:10px;cursor:pointer}.chip:hover{border-color:var(--acc);color:var(--acc)}
+.up{color:var(--sig)}.dn{color:var(--acc)}a{color:var(--acc)}
+#err{color:var(--sig);font-size:12px;min-height:16px}
+@media(max-width:860px){body{grid-template-columns:1fr}aside{position:static;max-height:none}}
+</style></head><body>
+<aside>
+<h1>🌋 DEG Explorer</h1><p class="s">Paste or upload differential expression tables (DESeq2, edgeR, limma, GEO2R…). Needs a header with gene, log2FC and p-adj columns.</p>
+<h2>1 · Add a condition</h2>
+<input type="text" id="name" placeholder="Comparison name, e.g. S vs PS">
+<textarea id="txt" placeholder="Paste table here (tab / comma / semicolon separated)…" style="margin-top:6px"></textarea>
+<div class="r"><input type="file" id="file" accept=".csv,.tsv,.txt" style="max-width:190px"><button class="p" id="add">Add</button><button id="demo">Demo data</button></div>
+<div id="err"></div>
+<h2>2 · Conditions</h2><div id="list"><p class="s">Nothing loaded yet.</p></div>
+<div class="r"><button id="clear">Remove all</button></div>
+<h2>3 · View &amp; thresholds</h2>
+<div class="r"><select id="view"><option value="strip">Side-by-side strips (log2FC)</option><option value="volc">Volcano (selected condition)</option></select></div>
+<div class="r"><label>padj &lt;</label><input type="number" id="padj" value="0.05" step="0.01" min="0"><label>|log2FC| ≥</label><input type="number" id="lfc" value="0.7" step="0.1" min="0"></div>
+<div class="r"><label>Max labels</label><input type="number" id="nlab" value="25" min="0" max="200"></div>
+<h2>4 · Highlight genes</h2>
+<textarea id="gset" placeholder="Paste gene names to highlight (any separator)"></textarea>
+<h2>5 · Overlap across enabled conditions</h2>
+<div class="r"><select id="omode" style="width:auto"><option value="none">Off</option><option value="all">Significant in ALL</option><option value="n">Significant in ≥ N</option></select><label>N</label><input type="number" id="minN" value="2" min="1"></div>
+<div class="r"><select id="odir"><option value="any">Any direction</option><option value="up">Up in LEFT group (log2FC &gt; 0)</option><option value="down">Down in LEFT group (log2FC &lt; 0)</option></select></div>
+<div class="r"><label><input type="checkbox" id="showOvl" checked> Highlight overlap on plot</label></div>
+<div class="r"><b id="ovlN">0 genes</b><button id="copyOvl">Copy list</button><button id="copySig">Copy sig. (selected)</button></div>
+<div class="chips" id="chips"></div>
+</aside>
+<main>
+<div class="wrap"><canvas id="cv"></canvas><div id="tip"></div></div>
+<div id="info"><span class="s">Hover a point for a quick look, click it to pin full details here.</span></div>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+let DS=[],active=0,pinned=null,hover=null,hits=[],ovl=[],pasted=new Set();
+const P=()=>({p:+$('#padj').value,f:+$('#lfc').value,view:$('#view').value,N:+$('#minN').value,mode:$('#omode').value,dir:$('#odir').value,lab:+$('#nlab').value});
+const sig=r=>{const q=P();return r.p<q.p&&Math.abs(r.f)>=q.f};
+const nm=k=>{for(const d of DS){const r=d.m.get(k);if(r)return r.g}return k};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+function parse(txt){
+  const L=txt.replace(/\r/g,'').split('\n').filter(l=>l.trim());
+  if(L.length<2)throw "Need a header row plus data rows.";
+  const d=[/\t/,/,/,/;/].find(r=>r.test(L[0]))||/\s+/;
+  const sp=l=>l.split(d).map(x=>x.trim().replace(/^"|"$/g,''));
+  const H=sp(L[0]);
+  const find=rs=>{for(const r of rs){const i=H.findIndex(h=>r.test(h));if(i>=0)return i}return -1};
+  let gi=find([/gene[._ ]?(symbol|name)/i,/symbol/i,/^gene/i,/locus/i,/^(id|name|feature|geneid)$/i]);if(gi<0)gi=0;
+  const fi=find([/log2?[._ ]?f(old)?[._ ]?c/i,/^lfc$/i]);
+  let pi=find([/padj|adj[._ ]?p|fdr|q[._ ]?val/i]);if(pi<0)pi=find([/p[._ ]?val|^p$/i]);
+  if(fi<0||pi<0)throw "Couldn’t find log2FC / padj columns in header: "+H.join(", ");
+  const m=new Map();
+  for(const l of L.slice(1)){
+    const c=sp(l),g=(c[gi]||'').split('///')[0].trim(),f=parseFloat(c[fi]),p=parseFloat(c[pi]);
+    if(!g||isNaN(f)||isNaN(p))continue;
+    const k=g.toUpperCase(),o=m.get(k);
+    if(!o||p<o.p)m.set(k,{g,f,p:Math.max(p,1e-300),c});
+  }
+  if(!m.size)throw "No valid rows parsed.";
+  return {H,m,gi,fi,pi};
+}
+function addDS(t,name){const x=parse(t);DS.push({name:name||"Set "+(DS.length+1),on:true,...x});}
+
+$('#add').onclick=()=>{try{addDS($('#txt').value,$('#name').value.trim());$('#txt').value='';$('#name').value='';$('#err').textContent='';refresh()}catch(e){$('#err').textContent=e}};
+$('#file').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{$('#txt').value=r.result;if(!$('#name').value)$('#name').value=f.name.replace(/\.\w+$/,'')};r.readAsText(f)};
+$('#clear').onclick=()=>{DS=[];active=0;pinned=null;refresh()};
+$('#demo').onclick=()=>{
+  let s=42;const rnd=()=>(s=(s*1664525+1013904223)>>>0)/4294967296;
+  const gn=()=>Math.sqrt(-2*Math.log(rnd()+1e-12))*Math.cos(6.2832*rnd());
+  const erfc=z=>{const t=1/(1+.3275911*z);return t*(.254829592+t*(-.284496736+t*(1.421413741+t*(-1.453152027+t*1.061405429))))*Math.exp(-z*z)};
+  const named=['pflA','pflB','clpB','isaB','nrdD','deoC','SAUSA300_RS08620','SAUSA300_RS08615','SAUSA300_RS04195','SAUSA300_RS00670','SAUSA300_RS09790'];
+  const genes=[...named];for(let i=0;i<1800;i++)genes.push('SAUSA300_RS'+String(i+1).padStart(5,'0'));
+  const eff=genes.map((g,i)=>i<named.length?-3.2+gn()*.4:rnd()<.2?gn()*1.8:0);
+  const prod=['hypothetical protein','ABC transporter','transcriptional regulator','ribosomal protein'];
+  [['S vs AS',0],['S vs PS',1],['S vs APS',.8],['S vs AEPS',1.1]].forEach(([n,k])=>{
+    let t="gene\tlog2FoldChange\tpadj\tproduct\n";
+    genes.forEach((g,i)=>{const f=eff[i]*k+gn()*.45,z=f/(.45+rnd()*.3),p=Math.min(1,erfc(Math.abs(z)/1.4142)*6);
+      t+=`${g}\t${f.toFixed(3)}\t${p.toExponential(3)}\t${i<named.length?'stress / anaerobic response':prod[i%4]}\n`});
+    addDS(t,n)});
+  $('#omode').value='all';$('#odir').value='down';refresh();
+};
+['padj','lfc','view','nlab','omode','minN','odir','showOvl'].forEach(i=>$('#'+i).addEventListener('input',refresh));
+$('#gset').addEventListener('input',()=>{pasted=new Set($('#gset').value.split(/[\s,;]+/).filter(Boolean).map(x=>x.toUpperCase()));refresh()});
+const copy=t=>{navigator.clipboard?.writeText(t).catch(()=>{})};
+$('#copyOvl').onclick=()=>copy(ovl.map(nm).join('\n'));
+$('#copySig').onclick=()=>{const d=DS[active];if(d)copy([...d.m.values()].filter(sig).map(r=>r.g).join('\n'))};
+
+function overlap(){
+  const q=P(),on=DS.filter(d=>d.on);ovl=[];
+  if(q.mode=='none'||!on.length)return;
+  const need=q.mode=='all'?on.length:q.N,keys=new Set();
+  on.forEach(d=>d.m.forEach((_,k)=>keys.add(k)));
+  for(const k of keys){let n=0;
+    for(const d of on){const r=d.m.get(k);
+      if(r&&sig(r)&&(q.dir=='any'||(q.dir=='up'?r.f>0:r.f<0)))n++}
+    if(n>=need)ovl.push(k)}
+  ovl.sort();
+}
+function renderList(){
+  const el=$('#list');if(!DS.length){el.innerHTML='<p class="s">Nothing loaded yet.</p>';return}
+  el.innerHTML=DS.map((d,i)=>{let u=0,w=0;d.m.forEach(r=>{if(sig(r))r.f>0?u++:w++});
+    return `<div class="ds ${i==active?'a':''}" data-i="${i}"><input type="checkbox" data-a="on" ${d.on?'checked':''} title="Show / include in overlap">
+    <div class="n"><b>${esc(d.name)}</b><small>${d.m.size} genes · <span class="up">↑${u}</span> <span class="dn">↓${w}</span></small></div>
+    <button data-a="up" title="Move left">▲</button><button data-a="dn" title="Move right">▼</button><button data-a="rm" title="Remove">✕</button></div>`}).join('');
+}
+$('#list').onclick=e=>{
+  const row=e.target.closest('.ds');if(!row)return;const i=+row.dataset.i,a=e.target.dataset.a;
+  if(a=='on')DS[i].on=e.target.checked;
+  else if(a=='up'&&i>0){[DS[i-1],DS[i]]=[DS[i],DS[i-1]];if(active==i)active--;else if(active==i-1)active++}
+  else if(a=='dn'&&i<DS.length-1){[DS[i+1],DS[i]]=[DS[i],DS[i+1]];if(active==i)active++;else if(active==i+1)active--}
+  else if(a=='rm'){DS.splice(i,1);active=Math.min(active,Math.max(0,DS.length-1))}
+  else active=i;
+  refresh();
+};
+function renderOvl(){
+  $('#ovlN').textContent=ovl.length+' gene'+(ovl.length==1?'':'s');
+  $('#chips').innerHTML=ovl.slice(0,400).map(k=>`<span class="chip" data-k="${esc(k)}">${esc(nm(k))}</span>`).join('')+(ovl.length>400?'<span class="s">…+'+(ovl.length-400)+' more (use Copy)</span>':'');
+}
+$('#chips').onclick=e=>{const k=e.target.dataset.k;if(k){pinned=k;refresh()}};
+
+function ticks(a,b,n=6){const st=Math.pow(10,Math.floor(Math.log10((b-a)/n)));const m=[1,2,5,10].find(m=>(b-a)/(m*st)<=n)*st,r=[];for(let v=Math.ceil(a/m)*m;v<=b+1e-9;v+=m)r.push(+v.toFixed(10));return r}
+const jit=k=>{let s=0;for(let i=0;i<k.length;i++)s=(s*31+k.charCodeAt(i))>>>0;return (s%1000)/1000-.5};
+
+function draw(){
+  const cv=$('#cv'),W=cv.clientWidth,Ht=cv.clientHeight,dpr=devicePixelRatio||1;
+  cv.width=W*dpr;cv.height=Ht*dpr;const x=cv.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);
+  const cs=getComputedStyle(document.documentElement),C=n=>cs.getPropertyValue(n).trim();
+  const q=P(),on=DS.filter(d=>d.on);hits=[];
+  x.font='12px system-ui,sans-serif';x.fillStyle=C('--mut');x.textAlign='center';
+  if(!DS.length||(q.view=='volc'&&!DS[active])||(q.view=='strip'&&!on.length)){x.fillText('Load data (or click “Demo data”) to begin',W/2,Ht/2);return}
+  const L=58,R=16,T=26,B=34,pw=W-L-R,ph=Ht-T-B;
+  const HL=new Set([...pasted,...($('#showOvl').checked?ovl:[])]);
+  let sx,sy,cols=[],xm=1,ym=1;
+  if(q.view=='volc'){
+    const d=DS[active];let mx=1,my=1;
+    d.m.forEach(r=>{mx=Math.max(mx,Math.abs(r.f));my=Math.max(my,-Math.log10(r.p))});
+    xm=Math.ceil(mx);ym=Math.min(my*1.05,310);
+    sx=v=>L+(v+xm)/(2*xm)*pw;sy=v=>T+ph-v/ym*ph;cols=[{d,di:active}];
+  }else{
+    let mx=1;on.forEach(d=>d.m.forEach(r=>{mx=Math.max(mx,Math.abs(r.f))}));
+    ym=Math.ceil(mx);sy=v=>T+ph/2-v/ym*ph/2;cols=on.map(d=>({d,di:DS.indexOf(d)}));
+  }
+  // grid + axes
+  x.strokeStyle=C('--line');x.lineWidth=1;x.textAlign='right';
+  const yt=q.view=='volc'?ticks(0,ym):ticks(-ym,ym);
+  yt.forEach(v=>{const y=sy(v);x.beginPath();x.moveTo(L,y);x.lineTo(W-R,y);x.stroke();x.fillText(v,L-6,y+4)});
+  x.save();x.translate(14,T+ph/2);x.rotate(-Math.PI/2);x.textAlign='center';x.fillText(q.view=='volc'?'-log10(padj)':'log2 Fold Change (positive = up in LEFT group)',0,0);x.restore();
+  if(q.view=='volc'){
+    x.textAlign='center';ticks(-xm,xm).forEach(v=>x.fillText(v,sx(v),Ht-B+16));
+    x.fillText('log2 Fold Change (positive = up in LEFT group)',L+pw/2,Ht-6);
+    x.setLineDash([5,4]);x.strokeStyle=C('--mut');
+    [-q.f,q.f].forEach(v=>{x.beginPath();x.moveTo(sx(v),T);x.lineTo(sx(v),T+ph);x.stroke()});
+    const yy=sy(-Math.log10(q.p));x.beginPath();x.moveTo(L,yy);x.lineTo(W-R,yy);x.stroke();x.setLineDash([]);
+  }else{
+    x.fillStyle=C('--band');x.fillRect(L,sy(q.f),pw,sy(-q.f)-sy(q.f));
+  }
+  // points
+  const pts=[],cw=pw/cols.length,cnt=[];
+  cols.forEach((c,j)=>{let u=0,w=0;
+    c.d.m.forEach((r,k)=>{
+      const px=q.view=='volc'?sx(r.f):L+(j+.5)*cw+jit(k)*cw*.85;
+      const py=q.view=='volc'?sy(-Math.log10(r.p)):sy(r.f),s=sig(r);
+      if(s)r.f>0?u++:w++;
+      pts.push({k,r,di:c.di,px,py,s,h:HL.has(k)});
+    });cnt.push([u,w])});
+  const batch=(f,col,rad,stroke)=>{x.beginPath();for(const p of pts)if(f(p)){x.moveTo(p.px+rad,p.py);x.arc(p.px,p.py,rad,0,6.283)}x.fillStyle=col;x.fill();if(stroke){x.strokeStyle=stroke;x.lineWidth=.6;x.stroke()}};
+  batch(p=>!p.s&&!p.h,C('--ns')+'99',2.3);
+  batch(p=>p.s&&!p.h,C('--sig')+'cc',2.5);
+  batch(p=>p.h,'#1d4ed8',4.2,'#fff');
+  for(const p of pts){if(p.h||p.s||Math.abs(p.r.f)>0)hits.push(p)}
+  // pinned / hover rings
+  x.lineWidth=2;
+  for(const [key,col] of [[pinned,C('--ink')],[hover&&hover.k,C('--acc')]]){if(!key)continue;
+    x.strokeStyle=col;for(const p of pts)if(p.k==key){x.beginPath();x.arc(p.px,p.py,7,0,6.283);x.stroke()}}
+  // labels
+  x.font='11px system-ui,sans-serif';x.textAlign='left';
+  const placed=[];
+  const lp=pts.filter(p=>p.h||p.k==pinned).sort((a,b)=>(a.k==pinned?-1:0)-(b.k==pinned?-1:0)||a.r.p-b.r.p).slice(0,q.lab+1);
+  for(const p of lp){const t=p.r.g,w=x.measureText(t).width;let bx=p.px+8;if(bx+w>W-4)bx=p.px-8-w;const by=p.py-4,bb=[bx,by-10,bx+w,by+3];
+    if(placed.some(b=>!(bb[2]<b[0]||bb[0]>b[2]||bb[3]<b[1]||bb[1]>b[3])))continue;placed.push(bb);
+    x.lineWidth=3;x.strokeStyle=C('--panel');x.strokeText(t,bx,by);x.fillStyle=C('--ink');x.fillText(t,bx,by)}
+  // column headers
+  if(q.view=='strip'){x.textAlign='center';cols.forEach((c,j)=>{const cx=L+(j+.5)*cw;
+    x.font='bold 12px system-ui,sans-serif';x.lineWidth=3;x.strokeStyle=C('--panel');x.strokeText(c.d.name,cx,sy(0)+4);x.fillStyle=C('--ink');x.fillText(c.d.name,cx,sy(0)+4);
+    x.font='11px system-ui,sans-serif';x.fillStyle=C('--mut');x.fillText('sig up: '+cnt[j][0],cx,T-8);x.fillText('sig down: '+cnt[j][1],cx,Ht-B+16)})}
+  else{x.textAlign='left';x.fillStyle=C('--mut');x.fillText(DS[active].name+' · sig up '+cnt[0][0]+' · down '+cnt[0][1],L+4,T-8)}
+}
+const cv=$('#cv'),tip=$('#tip');
+function nearest(e){const b=cv.getBoundingClientRect(),mx=e.clientX-b.left,my=e.clientY-b.top;let best=null,bd=100;
+  for(const p of hits){const d=(p.px-mx)**2+(p.py-my)**2;if(d<bd){bd=d;best=p}}return best}
+cv.onmousemove=e=>{const p=nearest(e);hover=p;
+  if(p){const b=cv.getBoundingClientRect(),d=DS[p.di];
+    tip.innerHTML=`<b>${esc(p.r.g)}</b><br>${esc(d.name)}<br>log2FC <b class="${p.r.f>0?'up':'dn'}">${p.r.f.toFixed(2)}</b> · padj ${p.r.p.toExponential(2)}<br><span class="s">${p.s?'significant':'not significant'} · click to pin</span>`;
+    tip.style.display='block';tip.style.left=Math.min(e.clientX-b.left+14,b.width-270)+'px';tip.style.top=(e.clientY-b.top+14)+'px';cv.style.cursor='pointer'}
+  else{tip.style.display='none';cv.style.cursor='default'}
+  draw()};
+cv.onmouseleave=()=>{hover=null;tip.style.display='none';draw()};
+cv.onclick=e=>{const p=nearest(e);pinned=p?p.k:null;draw();renderInfo()};
+
+function renderInfo(){
+  const el=$('#info');
+  if(!pinned){el.innerHTML='<span class="s">Hover a point for a quick look, click it to pin full details here.</span>';return}
+  const g=nm(pinned),e=encodeURIComponent(g);
+  let extra='';
+  for(const d of DS){const r=d.m.get(pinned);if(r){const kv=d.H.map((h,i)=>[h,r.c[i]]).filter(([h,v],i)=>![d.gi,d.fi,d.pi].includes(i)&&v);
+    if(kv.length){extra='<table style="margin-top:8px">'+kv.map(([h,v])=>`<tr><th>${esc(h)}</th><td>${esc(v)}</td></tr>`).join('')+'</table>';break}}}
+  el.innerHTML=`<div class="r"><h1 style="margin:0">${esc(g)}</h1>
+   <a href="https://www.ncbi.nlm.nih.gov/gene/?term=${e}" target="_blank" rel="noopener">NCBI</a>·
+   <a href="https://www.uniprot.org/uniprotkb?query=${e}" target="_blank" rel="noopener">UniProt</a>·
+   <a href="https://www.genecards.org/Search/Keyword?queryString=${e}" target="_blank" rel="noopener">GeneCards</a>·
+   <a href="https://string-db.org/cgi/network?identifiers=${e}" target="_blank" rel="noopener">STRING</a>
+   <button id="unpin">Unpin</button></div>
+   <table><tr><th>Condition</th><th>log2FC</th><th>padj</th><th>Status</th></tr>`+
+   DS.map(d=>{const r=d.m.get(pinned);if(!r)return `<tr><td>${esc(d.name)}</td><td colspan="3" class="s">not in table</td></tr>`;
+     const s=sig(r);return `<tr><td>${esc(d.name)}</td><td class="${r.f>0?'up':'dn'}">${r.f.toFixed(3)}</td><td>${r.p.toExponential(2)}</td><td>${s?(r.f>0?'↑ up':'↓ down'):'ns'}</td></tr>`}).join('')+`</table>${extra}`;
+  $('#unpin').onclick=()=>{pinned=null;draw();renderInfo()};
+}
+function refresh(){overlap();renderList();renderOvl();draw();renderInfo()}
+addEventListener('resize',draw);
+refresh();
+</script></body></html>
