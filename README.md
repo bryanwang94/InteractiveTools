@@ -14,7 +14,7 @@ Ideally you would be linked to each individual tool from external links but here
 
 [Interactive Language Overlap](https://bryanwang94.github.io/InteractiveTools/word_overlap.html)
 
-
+[Interactive DEG Volcano Plots](https://bryanwang94.github.io/InteractiveTools/deg_explorer.html)
 
 ### Archived Flash Projects
 [Used coffee grounds on Ixora](https://bryanwang94.github.io/InteractiveTools/play.html?swf=index.swf)
